@@ -1,0 +1,6 @@
+@CashFlow_HostAddress = http://localhost:5020
+
+GET {{CashFlow_HostAddress}}/weatherforecast/
+Accept: application/json
+
+###

@@ -1,0 +1,21 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../CashFlow.Domain/CashFlow.Domain.csproj" />
+    <ProjectReference Include="../CashFlow.Infrastructure.Data/CashFlow.Infrastructure.Data.csproj" />
+    <ProjectReference Include="../CashFlow.Infrastructure/CashFlow.Infrastructure.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Folder Include="Entries/" />
+    <Folder Include="Entries/Models/" />
+    <Folder Include="Entries/UseCases/" />
+    <Folder Include="Entries/UseCases/Commands/" />
+    <Folder Include="Entries/UseCases/Queries/" />
+  </ItemGroup>
+</Project>

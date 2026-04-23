@@ -1,0 +1,148 @@
+
+version: '3.8'
+services:
+  mysql:
+    image: mysql:8.4
+    environment:
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-cashflow}
+      MYSQL_ROOT_HOST: ${MYSQL_ROOT_HOST:-%}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?Set MYSQL_ROOT_PASSWORD in your OS environment}
+    ports:
+      - "3306:3306"
+    networks:
+      - cashflow-network
+
+  rabbitmq:
+    image: rabbitmq:3-management
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_DEFAULT_USER:?Set RABBITMQ_DEFAULT_USER in your OS environment}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_DEFAULT_PASS:?Set RABBITMQ_DEFAULT_PASS in your OS environment}
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    networks:
+      - cashflow-network
+
+  redis:
+    image: redis:7
+    ports:
+      - "6379:6379"
+    networks:
+      - cashflow-network
+
+  keycloak:
+    image: quay.io/keycloak/keycloak:25.0
+    command: start-dev
+    environment:
+      KEYCLOAK_ADMIN: ${KEYCLOAK_ADMIN:?Set KEYCLOAK_ADMIN in your OS environment}
+      KEYCLOAK_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:?Set KEYCLOAK_ADMIN_PASSWORD in your OS environment}
+    ports:
+      - "8085:8080"
+    networks:
+      - cashflow-network
+
+  keycloak-bootstrap:
+    image: quay.io/keycloak/keycloak:25.0
+    profiles:
+      - tools
+    depends_on:
+      - keycloak
+    entrypoint: ["/bin/bash"]
+    volumes:
+      - ./scripts/keycloak-bootstrap.sh:/opt/keycloak/bin/keycloak-bootstrap.sh:ro
+    environment:
+      KEYCLOAK_ADMIN: ${KEYCLOAK_ADMIN:?Set KEYCLOAK_ADMIN in your OS environment}
+      KEYCLOAK_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:?Set KEYCLOAK_ADMIN_PASSWORD in your OS environment}
+      CASHFLOW_API_SWAGGER__OAUTHCLIENTID: ${CASHFLOW_API_SWAGGER__OAUTHCLIENTID:?Set CASHFLOW_API_SWAGGER__OAUTHCLIENTID in your OS environment}
+      CASHFLOW_API_KEYCLOAK_CLIENT_ID: ${CASHFLOW_API_KEYCLOAK_CLIENT_ID:?Set CASHFLOW_API_KEYCLOAK_CLIENT_ID in your OS environment}
+      CASHFLOW_WORKER_KEYCLOAK_CLIENT_ID: ${CASHFLOW_WORKER_KEYCLOAK_CLIENT_ID:?Set CASHFLOW_WORKER_KEYCLOAK_CLIENT_ID in your OS environment}
+      CASHFLOW_API_KEYCLOAK_CLIENT_SECRET: ${CASHFLOW_API_KEYCLOAK_CLIENT_SECRET:?Set CASHFLOW_API_KEYCLOAK_CLIENT_SECRET in your OS environment}
+      CASHFLOW_WORKER_KEYCLOAK_CLIENT_SECRET: ${CASHFLOW_WORKER_KEYCLOAK_CLIENT_SECRET:?Set CASHFLOW_WORKER_KEYCLOAK_CLIENT_SECRET in your OS environment}
+      KEYCLOAK_CASHFLOW_TEST_USERNAME: ${KEYCLOAK_CASHFLOW_TEST_USERNAME:-swagger.user}
+      KEYCLOAK_CASHFLOW_TEST_PASSWORD: ${KEYCLOAK_CASHFLOW_TEST_PASSWORD:-}
+    command: ["/opt/keycloak/bin/keycloak-bootstrap.sh"]
+    networks:
+      - cashflow-network
+
+  api:
+    build:
+      context: .
+      dockerfile: src/CashFlow.Api/Dockerfile
+    depends_on:
+      - mysql
+      - rabbitmq
+      - redis
+      - keycloak
+    environment:
+      ConnectionStrings__DefaultConnection: ${CONNECTIONSTRINGS__DEFAULTCONNECTION:?Set CONNECTIONSTRINGS__DEFAULTCONNECTION in your OS environment}
+      RabbitMq__Host: rabbitmq
+      RabbitMq__User: ${RABBITMQ_DEFAULT_USER:?Set RABBITMQ_DEFAULT_USER in your OS environment}
+      RabbitMq__Password: ${RABBITMQ_DEFAULT_PASS:?Set RABBITMQ_DEFAULT_PASS in your OS environment}
+      Redis__Host: redis
+      Redis__Port: 6379
+      CASHFLOW_API_Keycloak__Authority: "http://keycloak:8080/realms/cashflow"
+      CASHFLOW_API_Swagger__OAuthAuthority: "http://localhost:8085/realms/cashflow"
+      CASHFLOW_API_Swagger__OAuthClientId: ${CASHFLOW_API_SWAGGER__OAUTHCLIENTID:?Set CASHFLOW_API_SWAGGER__OAUTHCLIENTID in your OS environment}
+      CASHFLOW_API_Keycloak__ClientId: ${CASHFLOW_API_KEYCLOAK_CLIENT_ID:?Set CASHFLOW_API_KEYCLOAK_CLIENT_ID in your OS environment}
+      CASHFLOW_API_Keycloak__ClientSecret: ${CASHFLOW_API_KEYCLOAK_CLIENT_SECRET:?Set CASHFLOW_API_KEYCLOAK_CLIENT_SECRET in your OS environment}
+    ports:
+      - "5000:8080"
+    networks:
+      - cashflow-network
+
+  worker:
+    build:
+      context: .
+      dockerfile: src/CashFlow.Worker/Dockerfile
+    depends_on:
+      - mysql
+      - rabbitmq
+      - redis
+      - keycloak
+    environment:
+      ConnectionStrings__DefaultConnection: ${CONNECTIONSTRINGS__DEFAULTCONNECTION:?Set CONNECTIONSTRINGS__DEFAULTCONNECTION in your OS environment}
+      RabbitMq__Host: rabbitmq
+      RabbitMq__User: ${RABBITMQ_DEFAULT_USER:?Set RABBITMQ_DEFAULT_USER in your OS environment}
+      RabbitMq__Password: ${RABBITMQ_DEFAULT_PASS:?Set RABBITMQ_DEFAULT_PASS in your OS environment}
+      Redis__Host: redis
+      Redis__Port: 6379
+      CASHFLOW_WORKER_Keycloak__Authority: "http://keycloak:8080/realms/cashflow"
+      CASHFLOW_WORKER_Keycloak__ClientId: ${CASHFLOW_WORKER_KEYCLOAK_CLIENT_ID:?Set CASHFLOW_WORKER_KEYCLOAK_CLIENT_ID in your OS environment}
+      CASHFLOW_WORKER_Keycloak__ClientSecret: ${CASHFLOW_WORKER_KEYCLOAK_CLIENT_SECRET:?Set CASHFLOW_WORKER_KEYCLOAK_CLIENT_SECRET in your OS environment}
+    networks:
+      - cashflow-network
+
+  migrator:
+    image: mcr.microsoft.com/dotnet/sdk:8.0
+    profiles:
+      - tools
+    depends_on:
+      - mysql
+    working_dir: /src
+    volumes:
+      - ./:/src
+    environment:
+      ConnectionStrings__DefaultConnection: ${CONNECTIONSTRINGS__DEFAULTCONNECTION:?Set CONNECTIONSTRINGS__DEFAULTCONNECTION in your OS environment}
+      DOTNET_CLI_HOME: /tmp
+    command: >
+      bash -lc 'set -e;
+      dotnet tool install --global dotnet-ef --version 8.*;
+      export PATH="$$PATH:/tmp/.dotnet/tools";
+      for i in $$(seq 1 5);
+      do
+        if dotnet ef database update --project src/CashFlow.Infrastructure.Data --context CashFlowDbContext; then
+          echo "Migration applied successfully.";
+          exit 0;
+        fi;
+        echo "Migration attempt $$i/5 failed, retrying in 5s...";
+        sleep 5;
+      done;
+      echo "Migration failed after 5 attempts.";
+      exit 1'
+    networks:
+      - cashflow-network
+
+networks:
+  cashflow-network:
+    name: cashflow-network
+    driver: bridge
