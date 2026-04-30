@@ -8,7 +8,9 @@ public class CashFlowDbContext : DbContext
         : base(options) { }
 
     public DbSet<Domain.Entities.CashFlow> CashFlows { get; set; }
+    public DbSet<Domain.Entities.DailyConsolidation> DailyConsolidations { get; set; }
     public DbSet<Domain.Entities.OutboxMessage> OutboxMessages { get; set; }
+    public DbSet<Domain.Entities.ProcessedIntegrationMessage> ProcessedIntegrationMessages { get; set; }
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

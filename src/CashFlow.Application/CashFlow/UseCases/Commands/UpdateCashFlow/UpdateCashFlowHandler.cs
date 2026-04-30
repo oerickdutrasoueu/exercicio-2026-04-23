@@ -31,12 +31,21 @@ public sealed class UpdateCashFlowHandler
         if (entity is null)
             return null;
 
+        var previousValue = entity.Value;
+        var previousType = entity.Type;
+        var previousDate = entity.Date;
+        var previousBalanceImpact = entity.BalanceImpact;
+
         entity.ChangeAmount(request.Value);
         entity.ChangeType(request.Type);
         entity.ChangeDate(request.Date);
 
         var integrationEvent = new CashFlowUpdatedEvent(
             entity.Id,
+            previousValue,
+            previousType,
+            previousDate,
+            previousBalanceImpact,
             entity.Value,
             entity.Type,
             entity.Date,

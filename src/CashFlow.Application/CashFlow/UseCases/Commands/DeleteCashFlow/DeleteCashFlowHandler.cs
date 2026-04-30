@@ -29,9 +29,21 @@ public sealed class DeleteCashFlowHandler : IRequestHandler<DeleteCashFlowReques
         if (entity is null)
             return false;
 
+        var deletedValue = entity.Value;
+        var deletedType = entity.Type;
+        var deletedDate = entity.Date;
+        var deletedBalanceImpact = entity.BalanceImpact;
+
         entity.Delete();
 
-        var integrationEvent = new CashFlowDeletedEvent(entity.Id, entity.DeletedAt);
+        var integrationEvent = new CashFlowDeletedEvent(
+            entity.Id,
+            deletedValue,
+            deletedType,
+            deletedDate,
+            deletedBalanceImpact,
+            entity.DeletedAt
+        );
 
         var outboxPayload = JsonSerializer.Serialize(integrationEvent);
 
