@@ -5,8 +5,13 @@ using CashFlow.Infrastructure.Cache;
 using CashFlow.Infrastructure.Data.Extensions;
 using CashFlow.Infrastructure.Extensions;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.IdentityModel.Tokens;
+using OpenTelemetry.Metrics;
+using OpenTelemetry.Resources;
+using OpenTelemetry.Trace;
 using Serilog;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -59,6 +64,81 @@ builder
 
 builder.Services.AddAuthorization();
 
+var rabbitHost = builder.Configuration["RabbitMq:Host"] ?? "localhost";
+var rabbitUser = builder.Configuration["RabbitMq:User"] ?? "guest";
+var rabbitPassword = builder.Configuration["RabbitMq:Password"] ?? "guest";
+var rabbitConnectionString =
+    $"amqp://{Uri.EscapeDataString(rabbitUser)}:{Uri.EscapeDataString(rabbitPassword)}@{rabbitHost}:5672";
+
+var redisHost = builder.Configuration["Redis:Host"] ?? "localhost";
+var redisPort = builder.Configuration.GetValue<int?>("Redis:Port") ?? 6379;
+var redisPassword = builder.Configuration["Redis:Password"];
+var redisConnectionString = string.IsNullOrWhiteSpace(redisPassword)
+    ? $"{redisHost}:{redisPort},abortConnect=false"
+    : $"{redisHost}:{redisPort},password={redisPassword},abortConnect=false";
+
+builder
+    .Services.AddHealthChecks()
+    .AddCheck("self", () => HealthCheckResult.Healthy(), ["live"])
+    .AddMySql(
+        connectionStringFactory: _ =>
+            builder.Configuration.GetConnectionString("DefaultConnection")
+            ?? throw new InvalidOperationException(
+                "Connection string 'DefaultConnection' was not found."
+            ),
+        name: "mysql",
+        tags: ["ready"]
+    )
+    .AddRabbitMQ(rabbitConnectionString: rabbitConnectionString, name: "rabbitmq", tags: ["ready"])
+    .AddRedis(redisConnectionString, name: "redis", tags: ["ready"]);
+
+var openTelemetryOtlpEndpoint = builder.Configuration["OpenTelemetry:Otlp:Endpoint"];
+var openTelemetryConsoleExporterEnabled =
+    builder.Configuration.GetValue<bool?>("OpenTelemetry:ConsoleExporter:Enabled") ?? false;
+
+builder
+    .Services.AddOpenTelemetry()
+    .ConfigureResource(resource => resource.AddService("CashFlow.Api"))
+    .WithTracing(tracing =>
+    {
+        tracing
+            .AddAspNetCoreInstrumentation()
+            .AddHttpClientInstrumentation()
+            .AddEntityFrameworkCoreInstrumentation();
+
+        if (!string.IsNullOrWhiteSpace(openTelemetryOtlpEndpoint))
+        {
+            tracing.AddOtlpExporter(options =>
+                options.Endpoint = new Uri(openTelemetryOtlpEndpoint)
+            );
+        }
+
+        if (openTelemetryConsoleExporterEnabled)
+        {
+            tracing.AddConsoleExporter();
+        }
+    })
+    .WithMetrics(metrics =>
+    {
+        metrics
+            .AddAspNetCoreInstrumentation()
+            .AddHttpClientInstrumentation()
+            .AddRuntimeInstrumentation()
+            .AddPrometheusExporter();
+
+        if (!string.IsNullOrWhiteSpace(openTelemetryOtlpEndpoint))
+        {
+            metrics.AddOtlpExporter(options =>
+                options.Endpoint = new Uri(openTelemetryOtlpEndpoint)
+            );
+        }
+
+        if (openTelemetryConsoleExporterEnabled)
+        {
+            metrics.AddConsoleExporter();
+        }
+    });
+
 var connectionString =
     builder.Configuration.GetConnectionString("DefaultConnection")
     ?? throw new InvalidOperationException("Connection string 'DefaultConnection' was not found.");
@@ -106,6 +186,16 @@ if (!app.Environment.IsDevelopment())
 {
     app.UseHttpsRedirection();
 }
+
+app.MapHealthChecks(
+    "/health/live",
+    new HealthCheckOptions { Predicate = registration => registration.Tags.Contains("live") }
+);
+app.MapHealthChecks(
+    "/health/ready",
+    new HealthCheckOptions { Predicate = registration => registration.Tags.Contains("ready") }
+);
+app.MapPrometheusScrapingEndpoint("/metrics");
 
 app.MapControllers();
 

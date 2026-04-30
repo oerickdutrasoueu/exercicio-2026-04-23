@@ -46,20 +46,34 @@ public sealed class GetCashFlowSummaryHandler
             return cachedResponse;
         }
 
-        var query = _dbContext.CashFlows.AsNoTracking();
+        var query = _dbContext.DailyConsolidations.AsNoTracking();
 
         if (request.StartDate.HasValue)
-            query = query.Where(x => x.Date >= request.StartDate.Value);
+            query = query.Where(x => x.Date >= request.StartDate.Value.Date);
 
         if (request.EndDate.HasValue)
-            query = query.Where(x => x.Date <= request.EndDate.Value);
+            query = query.Where(x => x.Date <= request.EndDate.Value.Date);
 
-        var entries = await query.ToListAsync(cancellationToken);
+        var entries = await query.OrderBy(x => x.Date).ToListAsync(cancellationToken);
 
-        var income = entries.Where(x => x.Type == EntryType.Income).Sum(x => x.Value);
-        var expense = entries.Where(x => x.Type == EntryType.Expense).Sum(x => x.Value);
+        var income = entries.Sum(x => x.TotalIncome);
+        var expense = entries.Sum(x => x.TotalExpense);
 
-        var response = new CashFlowSummaryResponse(income, expense, income - expense);
+        var dailyBalances = entries
+            .Select(x => new DailyConsolidationResponse(
+                x.Date,
+                x.TotalIncome,
+                x.TotalExpense,
+                x.Balance
+            ))
+            .ToArray();
+
+        var response = new CashFlowSummaryResponse(
+            income,
+            expense,
+            income - expense,
+            dailyBalances
+        );
         var ttl = TimeSpan.FromMinutes(Math.Max(1, _cacheSettings.QueryTtlMinutes));
         await _cacheProvider.SetAsync(cacheKey, response, ttl, cancellationToken);
 

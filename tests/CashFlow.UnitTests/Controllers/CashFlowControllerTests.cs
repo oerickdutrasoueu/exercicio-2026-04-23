@@ -102,7 +102,12 @@ public sealed class CashFlowControllerTests
     public async Task GetSummary_ReturnsOkWithSummary()
     {
         var mediator = new Mock<IMediator>();
-        var summary = new CashFlowSummaryResponse(1000m, 300m, 700m);
+        var summary = new CashFlowSummaryResponse(
+            1000m,
+            300m,
+            700m,
+            [new DailyConsolidationResponse(DateTime.UtcNow.Date, 1000m, 300m, 700m)]
+        );
         mediator
             .Setup(m =>
                 m.Send(It.IsAny<GetCashFlowSummaryRequest>(), It.IsAny<CancellationToken>())
@@ -115,6 +120,7 @@ public sealed class CashFlowControllerTests
         var ok = Assert.IsType<OkObjectResult>(result);
         var body = Assert.IsType<Result<CashFlowSummaryResponse>>(ok.Value);
         Assert.Equal(700m, body.Data!.Balance);
+        Assert.Single(body.Data.DailyBalances);
     }
 
     // -----------------------------------------------------------------------

@@ -130,7 +130,7 @@ services:
       export PATH="$$PATH:/tmp/.dotnet/tools";
       for i in $$(seq 1 5);
       do
-        if dotnet ef database update --project src/CashFlow.Infrastructure.Data --context CashFlowDbContext; then
+        if dotnet ef database update --project src/CashFlow.Infrastructure.Data --startup-project src/CashFlow.Api --context CashFlowDbContext; then
           echo "Migration applied successfully.";
           exit 0;
         fi;

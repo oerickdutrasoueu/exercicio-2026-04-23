@@ -34,7 +34,13 @@ public class OutboxWorker : BackgroundService
             {
                 try
                 {
-                    await bus.PublishAsync(msg.Type, msg.Payload);
+                    var headers = new Dictionary<string, object>
+                    {
+                        { "message-id", msg.Id.ToString("D") },
+                        { "outbox-id", msg.Id.ToString("D") },
+                    };
+
+                    await bus.PublishAsync(msg.Type, msg.Payload, headers);
                     msg.Processed = true;
                 }
                 catch (Exception ex)

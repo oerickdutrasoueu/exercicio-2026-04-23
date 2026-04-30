@@ -1,6 +1,8 @@
 using CashFlow.Application.CashFlow.Models.Requests;
 using CashFlow.Application.CashFlow.Models.Settings;
 using CashFlow.Application.CashFlow.UseCases.Queries.GetCashFlowSummary;
+using CashFlow.Domain.Entities;
+using CashFlow.Domain.Enums;
 using CashFlow.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
@@ -59,15 +61,22 @@ public sealed class GetCashFlowSummaryHandlerTests
         Assert.Equal(0m, result.TotalIncome);
         Assert.Equal(0m, result.TotalExpense);
         Assert.Equal(0m, result.Balance);
+        Assert.Empty(result.DailyBalances);
     }
 
     [Fact]
-    public async Task Handle_IncomeAndExpense_CalculatesCorrectSummary()
+    public async Task Handle_DailyConsolidations_CalculatesCorrectSummary()
     {
         await using var db = CreateDbContext();
-        db.CashFlows.Add(CashFlowEntity.RegisterIncome(1000m, DateTime.UtcNow.AddHours(-1)));
-        db.CashFlows.Add(CashFlowEntity.RegisterIncome(500m, DateTime.UtcNow.AddHours(-2)));
-        db.CashFlows.Add(CashFlowEntity.RegisterExpense(300m, DateTime.UtcNow.AddHours(-3)));
+        var currentDay = DailyConsolidation.Create(DateTime.UtcNow.AddDays(-1));
+        currentDay.AddEntry(EntryType.Income, 1000m);
+        currentDay.AddEntry(EntryType.Expense, 300m);
+
+        var previousDay = DailyConsolidation.Create(DateTime.UtcNow.AddDays(-2));
+        previousDay.AddEntry(EntryType.Income, 500m);
+
+        db.DailyConsolidations.Add(currentDay);
+        db.DailyConsolidations.Add(previousDay);
         await db.SaveChangesAsync();
 
         var handler = new GetCashFlowSummaryHandler(db, NoOpCache().Object, DefaultCacheOptions());
@@ -80,13 +89,19 @@ public sealed class GetCashFlowSummaryHandlerTests
         Assert.Equal(1500m, result.TotalIncome);
         Assert.Equal(300m, result.TotalExpense);
         Assert.Equal(1200m, result.Balance);
+        Assert.Equal(2, result.DailyBalances.Count);
     }
 
     [Fact]
     public async Task Handle_CacheHit_ReturnsCachedSummaryWithoutHittingDb()
     {
         await using var db = CreateDbContext();
-        var cachedSummary = new CashFlowSummaryResponse(2000m, 500m, 1500m);
+        var cachedSummary = new CashFlowSummaryResponse(
+            2000m,
+            500m,
+            1500m,
+            [new DailyConsolidationResponse(DateTime.UtcNow.Date, 2000m, 500m, 1500m)]
+        );
 
         var cache = new Mock<ICacheProvider>();
         cache
@@ -108,6 +123,7 @@ public sealed class GetCashFlowSummaryHandlerTests
         Assert.Equal(2000m, result.TotalIncome);
         Assert.Equal(500m, result.TotalExpense);
         Assert.Equal(1500m, result.Balance);
+        Assert.Single(result.DailyBalances);
         cache.Verify(
             c =>
                 c.SetAsync(
