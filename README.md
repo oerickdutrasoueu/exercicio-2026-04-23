@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="banner.jpg" alt="desafio-cashflow — Cash Flow · .NET · Distributed Systems" width="100%" />
+</p>
+
 # CashFlow Architecture
 
 
