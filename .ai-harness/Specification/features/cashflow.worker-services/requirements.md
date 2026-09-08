@@ -1,0 +1,36 @@
+# Requirements — cashflow.worker-services
+
+| Campo | Valor |
+|-------|-------|
+| Feature | cashflow.worker-services |
+| Status | stable |
+| Código | `src/CashFlow.Worker/Services` |
+| Owners | engineering |
+| Atualizado | 2026-08-24 |
+
+## Intenção
+
+CashFlow.Worker / Services
+
+## Requisitos funcionais
+
+1. CashFlow.Worker / Services
+
+## Requisitos não-funcionais
+
+- Baseline: `Governance/quality.md`, `Governance/security.md`
+- Respeitar `Knowledge/Architecture.md` e `Knowledge/Standards.md`
+- Alterações exigem evidência em `acceptance.md`
+
+## Regras globais do produto (aplicáveis)
+
+- Ver README.md
+
+## Fora de escopo
+
+- Itens marcados no README como roadmap/limitações
+
+## Dependências
+
+- Knowledge: Architecture, Domain, Standards
+- Código: `src/CashFlow.Worker/Services`
